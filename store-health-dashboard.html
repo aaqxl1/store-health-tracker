@@ -1,0 +1,1454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Store Health Tracker | Fashion & Accessories</title>
+
+<!-- Firebase SDKs -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import {
+    getFirestore, collection, addDoc, getDocs, query, where, orderBy, Timestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+  import {
+    getStorage, ref, uploadBytes, getDownloadURL
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
+
+  // ─── PASTE YOUR FIREBASE CONFIG HERE ──────────────────────────────────────
+  const firebaseConfig = {
+    apiKey:            "YOUR_API_KEY",
+    authDomain:        "YOUR_PROJECT_ID.firebaseapp.com",
+    projectId:         "YOUR_PROJECT_ID",
+    storageBucket:     "YOUR_PROJECT_ID.appspot.com",
+    messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+    appId:             "YOUR_APP_ID"
+  };
+  // ──────────────────────────────────────────────────────────────────────────
+
+  const app  = initializeApp(firebaseConfig);
+  const db   = getFirestore(app);
+  const stor = getStorage(app);
+
+  window._db   = db;
+  window._stor = stor;
+  window._fbModules = { collection, addDoc, getDocs, query, where, orderBy, Timestamp, ref, uploadBytes, getDownloadURL };
+
+  window.dispatchEvent(new Event("firebase-ready"));
+</script>
+
+<!-- SheetJS for Excel parsing -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<!-- Google Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+
+<style>
+/* ─── ROOT TOKENS ──────────────────────────────────────────────────────────── */
+:root{
+  --cream:#F7F4EF;
+  --ink:#1A1612;
+  --gold:#B8944B;
+  --gold-lt:#D4AE6A;
+  --muted:#7A7168;
+  --border:#E2DDD5;
+  --card:#FDFBF8;
+  --red:#C0392B;
+  --green:#27705A;
+  --amber:#C87137;
+  --blue:#2E5F7A;
+  --radius:2px;
+  --shadow:0 2px 24px rgba(26,22,18,.07);
+  --ff-display:'Cormorant Garamond',Georgia,serif;
+  --ff-body:'Montserrat',sans-serif;
+}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-size:14px;scroll-behavior:smooth}
+body{
+  background:var(--cream);
+  color:var(--ink);
+  font-family:var(--ff-body);
+  font-weight:300;
+  min-height:100vh;
+  line-height:1.6;
+}
+
+/* ─── HEADER ──────────────────────────────────────────────────────────────── */
+header{
+  background:var(--ink);
+  color:var(--cream);
+  padding:0 2.5rem;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  height:60px;
+  position:sticky;top:0;z-index:100;
+}
+.brand{
+  font-family:var(--ff-display);
+  font-size:1.5rem;
+  font-weight:400;
+  letter-spacing:.12em;
+  color:var(--gold-lt);
+}
+.brand span{font-weight:300;color:var(--cream);opacity:.6;font-size:1rem;margin-left:.5rem;letter-spacing:.25em;text-transform:uppercase;vertical-align:middle}
+nav{display:flex;gap:2rem;align-items:center}
+nav a{
+  color:var(--cream);
+  text-decoration:none;
+  font-size:.7rem;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  opacity:.65;
+  transition:opacity .2s;
+  cursor:pointer;
+}
+nav a:hover,nav a.active{opacity:1;color:var(--gold-lt)}
+.data-status{
+  font-size:.65rem;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  color:var(--gold-lt);
+  opacity:.7;
+  display:flex;align-items:center;gap:.4rem;
+}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--gold-lt);display:inline-block;}
+.dot.live{background:#5DB887;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ─── LAYOUT ──────────────────────────────────────────────────────────────── */
+.page{display:none;padding:2.5rem;max-width:1400px;margin:0 auto;animation:fadeUp .4s ease}
+.page.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+h1.page-title{
+  font-family:var(--ff-display);
+  font-size:2.8rem;
+  font-weight:300;
+  letter-spacing:.04em;
+  color:var(--ink);
+  margin-bottom:.25rem;
+}
+.page-subtitle{
+  font-size:.7rem;
+  letter-spacing:.2em;
+  text-transform:uppercase;
+  color:var(--muted);
+  margin-bottom:2.5rem;
+}
+.divider{height:1px;background:var(--border);margin:2rem 0}
+
+/* ─── CARDS ───────────────────────────────────────────────────────────────── */
+.cards-row{display:grid;gap:1.25rem;margin-bottom:2rem}
+.cards-row.cols-4{grid-template-columns:repeat(4,1fr)}
+.cards-row.cols-3{grid-template-columns:repeat(3,1fr)}
+.cards-row.cols-2{grid-template-columns:repeat(2,1fr)}
+.card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:1.5rem;
+  box-shadow:var(--shadow);
+  position:relative;
+  overflow:hidden;
+}
+.card::before{
+  content:'';
+  position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--gold),transparent);
+}
+.card-label{font-size:.6rem;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem}
+.card-value{font-family:var(--ff-display);font-size:2.5rem;font-weight:400;line-height:1;color:var(--ink)}
+.card-value.small{font-size:1.6rem}
+.card-sub{font-size:.65rem;color:var(--muted);margin-top:.4rem}
+.card-badge{
+  display:inline-block;
+  padding:.15rem .5rem;
+  border-radius:2px;
+  font-size:.6rem;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  font-weight:500;
+  margin-top:.5rem;
+}
+.badge-green{background:rgba(39,112,90,.1);color:var(--green)}
+.badge-red{background:rgba(192,57,43,.1);color:var(--red)}
+.badge-amber{background:rgba(200,113,55,.1);color:var(--amber)}
+.badge-blue{background:rgba(46,95,122,.1);color:var(--blue)}
+.badge-gold{background:rgba(184,148,75,.1);color:var(--gold)}
+
+/* ─── STORE SELECTOR ──────────────────────────────────────────────────────── */
+.store-bar{
+  display:flex;gap:1rem;align-items:center;margin-bottom:2rem;flex-wrap:wrap;
+}
+.store-bar select,
+.store-bar input{
+  font-family:var(--ff-body);
+  font-size:.75rem;
+  border:1px solid var(--border);
+  background:var(--card);
+  color:var(--ink);
+  padding:.55rem 1rem;
+  border-radius:var(--radius);
+  outline:none;
+  letter-spacing:.05em;
+  cursor:pointer;
+  min-width:200px;
+}
+.store-bar select:focus,
+.store-bar input:focus{border-color:var(--gold)}
+.btn{
+  font-family:var(--ff-body);
+  font-size:.65rem;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  padding:.55rem 1.5rem;
+  border:none;
+  cursor:pointer;
+  border-radius:var(--radius);
+  transition:all .2s;
+  font-weight:500;
+}
+.btn-primary{background:var(--ink);color:var(--cream)}
+.btn-primary:hover{background:#2e2820}
+.btn-gold{background:var(--gold);color:var(--cream)}
+.btn-gold:hover{background:var(--gold-lt)}
+.btn-outline{background:transparent;border:1px solid var(--border);color:var(--ink)}
+.btn-outline:hover{border-color:var(--gold);color:var(--gold)}
+
+/* ─── TABLE ───────────────────────────────────────────────────────────────── */
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}
+table{width:100%;border-collapse:collapse;font-size:.75rem}
+thead tr{background:var(--ink);color:var(--cream)}
+thead th{
+  padding:.85rem 1rem;
+  text-align:left;
+  font-size:.58rem;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  font-weight:500;
+  white-space:nowrap;
+}
+tbody tr{border-bottom:1px solid var(--border);transition:background .15s}
+tbody tr:hover{background:rgba(184,148,75,.04)}
+tbody td{padding:.75rem 1rem;color:var(--ink);vertical-align:middle}
+.tbl-name{font-weight:500;font-size:.78rem}
+.health-bar{height:4px;background:var(--border);border-radius:2px;width:80px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:.5rem}
+.health-bar-fill{height:100%;border-radius:2px;transition:width .6s}
+
+/* ─── HEALTH SCORE RING ───────────────────────────────────────────────────── */
+.ring-wrap{display:flex;flex-direction:column;align-items:center;gap:.5rem}
+.ring-wrap svg{overflow:visible}
+.ring-label{font-size:.58rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.ring-num{font-family:var(--ff-display);font-size:1.8rem;font-weight:400}
+
+/* ─── UPLOAD SECTION ──────────────────────────────────────────────────────── */
+.upload-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.25rem;margin-bottom:2rem}
+.upload-card{
+  background:var(--card);
+  border:1px dashed var(--border);
+  border-radius:var(--radius);
+  padding:2rem 1.5rem;
+  text-align:center;
+  cursor:pointer;
+  transition:border-color .2s;
+  position:relative;
+}
+.upload-card:hover{border-color:var(--gold)}
+.upload-card.uploaded{border-style:solid;border-color:var(--gold)}
+.upload-icon{font-size:2rem;margin-bottom:.75rem;opacity:.4}
+.upload-title{font-size:.7rem;letter-spacing:.18em;text-transform:uppercase;margin-bottom:.35rem;font-weight:500}
+.upload-hint{font-size:.65rem;color:var(--muted)}
+.upload-card input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.upload-check{
+  display:none;
+  position:absolute;top:.75rem;right:.75rem;
+  font-size:.8rem;color:var(--green);
+}
+.upload-card.uploaded .upload-check{display:block}
+.upload-filename{font-size:.6rem;color:var(--gold);margin-top:.4rem;word-break:break-all}
+
+/* ─── VISIT TRACKER ───────────────────────────────────────────────────────── */
+.visit-form{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:2rem;
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr auto;
+  gap:1rem;
+  align-items:end;
+  margin-bottom:2rem;
+}
+.form-field label{
+  display:block;
+  font-size:.6rem;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  color:var(--muted);
+  margin-bottom:.4rem;
+}
+.form-field input,
+.form-field select,
+.form-field textarea{
+  width:100%;
+  font-family:var(--ff-body);
+  font-size:.75rem;
+  border:1px solid var(--border);
+  background:var(--cream);
+  color:var(--ink);
+  padding:.55rem .85rem;
+  border-radius:var(--radius);
+  outline:none;
+  transition:border-color .2s;
+}
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus{border-color:var(--gold)}
+
+.visit-list{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.visit-list-header{
+  padding:1rem 1.5rem;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  border-bottom:1px solid var(--border);
+}
+.visit-item{
+  padding:.85rem 1.5rem;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  border-bottom:1px solid var(--border);
+  font-size:.75rem;
+  transition:background .15s;
+}
+.visit-item:last-child{border-bottom:none}
+.visit-item:hover{background:rgba(184,148,75,.03)}
+.visit-store{font-weight:500;font-size:.8rem}
+.visit-meta{color:var(--muted);font-size:.65rem;margin-top:.15rem}
+.visit-date{
+  font-family:var(--ff-display);
+  font-size:1.1rem;
+  font-weight:400;
+  color:var(--gold);
+  text-align:right;
+}
+.visit-partner{font-size:.65rem;color:var(--muted);text-align:right}
+
+/* ─── NATIONALITY SECTION ─────────────────────────────────────────────────── */
+.nat-row{display:flex;align-items:center;gap:1rem;margin-bottom:.6rem}
+.nat-name{font-size:.72rem;min-width:140px}
+.nat-bar{flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden}
+.nat-fill{height:100%;border-radius:3px;background:var(--gold)}
+.nat-count{font-size:.65rem;color:var(--muted);min-width:40px;text-align:right}
+
+/* ─── PERFORMANCE DISTRIBUTION ────────────────────────────────────────────── */
+.perf-row{
+  display:flex;align-items:center;gap:1rem;margin-bottom:.7rem;font-size:.72rem;
+}
+.perf-label{min-width:180px}
+.perf-pill{
+  padding:.2rem .65rem;
+  border-radius:10px;
+  font-size:.6rem;
+  font-weight:500;
+  letter-spacing:.05em;
+  min-width:100px;
+  text-align:center;
+}
+.perf-EP{background:rgba(39,112,90,.15);color:var(--green)}
+.perf-HP{background:rgba(46,95,122,.15);color:var(--blue)}
+.perf-SP{background:rgba(184,148,75,.15);color:var(--gold)}
+.perf-DP{background:rgba(200,113,55,.15);color:var(--amber)}
+.perf-UP{background:rgba(192,57,43,.15);color:var(--red)}
+.perf-count{color:var(--muted);font-size:.65rem}
+
+/* ─── LOADING / EMPTY STATES ──────────────────────────────────────────────── */
+.empty-state{
+  text-align:center;
+  padding:4rem 2rem;
+  color:var(--muted);
+}
+.empty-state .es-icon{font-size:3rem;margin-bottom:1rem;opacity:.3}
+.empty-state p{font-size:.75rem;letter-spacing:.1em}
+
+.toast{
+  position:fixed;bottom:2rem;right:2rem;
+  background:var(--ink);
+  color:var(--cream);
+  padding:.75rem 1.5rem;
+  border-radius:var(--radius);
+  font-size:.7rem;
+  letter-spacing:.08em;
+  box-shadow:0 4px 20px rgba(0,0,0,.25);
+  z-index:999;
+  animation:slideIn .3s ease;
+  display:none;
+}
+.toast.show{display:block}
+@keyframes slideIn{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+
+/* ─── PROGRESS/LOADING BAR ────────────────────────────────────────────────── */
+.loader-bar{
+  position:fixed;top:60px;left:0;right:0;height:2px;z-index:99;
+  background:linear-gradient(90deg,var(--gold),var(--gold-lt),var(--gold));
+  background-size:200%;
+  animation:loading 1.2s linear infinite;
+  display:none;
+}
+.loader-bar.show{display:block}
+@keyframes loading{from{background-position:0%}to{background-position:200%}}
+
+/* ─── MONTHS FILTER ───────────────────────────────────────────────────────── */
+.month-row{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem}
+.month-chip{
+  font-size:.6rem;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  padding:.3rem .8rem;
+  border:1px solid var(--border);
+  border-radius:20px;
+  cursor:pointer;
+  transition:all .2s;
+  background:var(--card);
+}
+.month-chip:hover,.month-chip.active{background:var(--ink);color:var(--cream);border-color:var(--ink)}
+
+/* ─── LEAVERS SECTION ─────────────────────────────────────────────────────── */
+.leavers-highlight{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:1.25rem;
+  margin-bottom:1.5rem;
+}
+
+/* ─── RESPONSIVE ──────────────────────────────────────────────────────────── */
+@media(max-width:900px){
+  .cards-row.cols-4{grid-template-columns:repeat(2,1fr)}
+  .upload-grid{grid-template-columns:1fr}
+  .visit-form{grid-template-columns:1fr}
+  nav{display:none}
+}
+@media(max-width:600px){
+  .cards-row.cols-4,.cards-row.cols-3,.cards-row.cols-2{grid-template-columns:1fr}
+  header{padding:0 1rem}
+  .page{padding:1.25rem}
+  h1.page-title{font-size:2rem}
+}
+
+/* ─── SECTION HEADER ──────────────────────────────────────────────────────── */
+.sec-header{
+  display:flex;align-items:baseline;gap:1rem;margin-bottom:1.25rem;
+}
+.sec-title{
+  font-family:var(--ff-display);
+  font-size:1.5rem;
+  font-weight:400;
+  letter-spacing:.04em;
+}
+.sec-tag{
+  font-size:.58rem;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  color:var(--muted);
+  padding:.2rem .6rem;
+  border:1px solid var(--border);
+  border-radius:2px;
+}
+
+/* ─── MODAL ───────────────────────────────────────────────────────────────── */
+.modal-overlay{
+  position:fixed;inset:0;
+  background:rgba(26,22,18,.55);
+  z-index:200;
+  display:none;
+  align-items:center;
+  justify-content:center;
+}
+.modal-overlay.open{display:flex}
+.modal{
+  background:var(--card);
+  border-radius:var(--radius);
+  padding:2.5rem;
+  width:90%;
+  max-width:520px;
+  position:relative;
+  animation:fadeUp .3s ease;
+}
+.modal h2{font-family:var(--ff-display);font-size:1.8rem;font-weight:400;margin-bottom:1.5rem}
+.modal-close{
+  position:absolute;top:1rem;right:1.25rem;
+  font-size:1.2rem;cursor:pointer;color:var(--muted);
+  background:none;border:none;
+}
+</style>
+</head>
+<body>
+
+<!-- Loading bar -->
+<div class="loader-bar" id="loaderBar"></div>
+
+<!-- Toast notification -->
+<div class="toast" id="toast"></div>
+
+<!-- ─── HEADER ─────────────────────────────────────────────────────────────── -->
+<header>
+  <div style="display:flex;align-items:center;gap:2rem">
+    <div class="brand">Store Health<span>Tracker</span></div>
+    <nav>
+      <a class="active" onclick="showPage('overview')">Overview</a>
+      <a onclick="showPage('stores')">Stores</a>
+      <a onclick="showPage('visits')">Visits</a>
+      <a onclick="showPage('data')">Data</a>
+    </nav>
+  </div>
+  <div class="data-status">
+    <span class="dot live" id="fbDot" title="Firebase status"></span>
+    <span id="fbLabel">Connecting…</span>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!--  PAGE: OVERVIEW                                                           -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<div class="page active" id="page-overview">
+  <p class="page-subtitle">Fashion & Accessories · People Analytics</p>
+  <h1 class="page-title">Portfolio Overview</h1>
+
+  <!-- Summary KPIs -->
+  <div class="cards-row cols-4" id="kpi-row">
+    <div class="card">
+      <div class="card-label">Total Stores</div>
+      <div class="card-value" id="kpi-stores">—</div>
+      <div class="card-sub">Active front-line locations</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Total Headcount</div>
+      <div class="card-value" id="kpi-hc">—</div>
+      <div class="card-sub">Front-line employees</div>
+    </div>
+    <div class="card">
+      <div class="card-label">UAE Nationals</div>
+      <div class="card-value" id="kpi-nat">—</div>
+      <div class="card-sub">Emiratisation headcount</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Regretted Losses</div>
+      <div class="card-value" id="kpi-reg">—</div>
+      <div class="card-sub" id="kpi-reg-sub">Since Jan 2026</div>
+    </div>
+  </div>
+
+  <div class="cards-row cols-4">
+    <div class="card">
+      <div class="card-label">Attrition Rate</div>
+      <div class="card-value" id="kpi-attrition">—</div>
+      <div class="card-sub">Total leavers / avg headcount</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Total Manpower Cost</div>
+      <div class="card-value small" id="kpi-cost">—</div>
+      <div class="card-sub">USD · latest uploaded month</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Avg Performance Score</div>
+      <div class="card-value" id="kpi-perf">—</div>
+      <div class="card-sub">Based on validated ratings</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Store Visits (YTD)</div>
+      <div class="card-value" id="kpi-visits">—</div>
+      <div class="card-sub">Logged by People Partners</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- Store Health Table -->
+  <div class="sec-header">
+    <span class="sec-title">All Stores</span>
+    <span class="sec-tag">Ranked by Health Score</span>
+  </div>
+
+  <div class="store-bar">
+    <select id="filterBoat" onchange="renderStoreTable()">
+      <option value="">All Boats</option>
+    </select>
+    <select id="filterBrand" onchange="renderStoreTable()">
+      <option value="">All Brands</option>
+    </select>
+    <select id="filterCountry" onchange="renderStoreTable()">
+      <option value="">All Countries</option>
+    </select>
+    <input type="search" id="filterSearch" placeholder="Search store…" oninput="renderStoreTable()" style="min-width:160px"/>
+    <button class="btn btn-outline" onclick="clearFilters()">Clear Filters</button>
+  </div>
+
+  <div class="table-wrap">
+    <table id="storeTable">
+      <thead>
+        <tr>
+          <th>Store / Cost Center</th>
+          <th>Boat · Brand</th>
+          <th>Headcount</th>
+          <th>UAE Nationals</th>
+          <th>Leavers</th>
+          <th>Regretted</th>
+          <th>Avg Rating</th>
+          <th>Manpower Cost</th>
+          <th>Last Visit</th>
+          <th>Health Score</th>
+        </tr>
+      </thead>
+      <tbody id="storeTableBody">
+        <tr><td colspan="10"><div class="empty-state"><div class="es-icon">◈</div><p>Upload data to populate the store table</p></div></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!--  PAGE: STORE DETAIL                                                       -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<div class="page" id="page-stores">
+  <p class="page-subtitle">Store Deep Dive</p>
+  <h1 class="page-title">Store Profile</h1>
+
+  <div class="store-bar">
+    <select id="storeSelect" onchange="renderStoreDetail()">
+      <option value="">Select a store…</option>
+    </select>
+  </div>
+
+  <div id="storeDetail">
+    <div class="empty-state"><div class="es-icon">◈</div><p>Select a store to view its health profile</p></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!--  PAGE: VISITS TRACKER                                                     -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<div class="page" id="page-visits">
+  <p class="page-subtitle">People Partners</p>
+  <h1 class="page-title">Store Visits</h1>
+
+  <div class="visit-form">
+    <div class="form-field">
+      <label>Store / Cost Center</label>
+      <select id="visitStore">
+        <option value="">Select store…</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label>Visit Date</label>
+      <input type="date" id="visitDate"/>
+    </div>
+    <div class="form-field">
+      <label>People Partner Name</label>
+      <input type="text" id="visitPP" placeholder="Your name…"/>
+    </div>
+    <div>
+      <button class="btn btn-gold" onclick="logVisit()">Log Visit</button>
+    </div>
+  </div>
+
+  <!-- Filter by store -->
+  <div class="store-bar" style="margin-bottom:1rem">
+    <select id="visitFilterStore" onchange="renderVisits()">
+      <option value="">All Stores</option>
+    </select>
+    <select id="visitFilterPP" onchange="renderVisits()">
+      <option value="">All People Partners</option>
+    </select>
+  </div>
+
+  <div class="visit-list" id="visitList">
+    <div class="empty-state"><div class="es-icon">◈</div><p>No visits logged yet</p></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!--  PAGE: DATA UPLOAD                                                        -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<div class="page" id="page-data">
+  <p class="page-subtitle">Data Management</p>
+  <h1 class="page-title">Upload Data</h1>
+  <p style="font-size:.75rem;color:var(--muted);margin-bottom:2rem;max-width:600px">
+    Upload your three Excel source files. Data is parsed locally and the processed
+    results are saved to Firebase. Previous uploads for the same month are overwritten.
+    Files never leave your browser unprocessed.
+  </p>
+
+  <div class="upload-grid">
+    <!-- File 1 -->
+    <div class="upload-card" id="card-demo">
+      <div class="upload-icon">📋</div>
+      <div class="upload-title">File 1 · Demographics & DEI</div>
+      <div class="upload-hint">Employee master data<br/>(.xlsx / .xls)</div>
+      <input type="file" accept=".xlsx,.xls,.csv" onchange="handleUpload(event,'demo')"/>
+      <span class="upload-check">✓ Loaded</span>
+      <div class="upload-filename" id="fn-demo"></div>
+    </div>
+    <!-- File 2 -->
+    <div class="upload-card" id="card-budget">
+      <div class="upload-icon">💰</div>
+      <div class="upload-title">File 2 · Budgets & Actuals</div>
+      <div class="upload-hint">Manpower cost data<br/>(.xlsx / .xls)</div>
+      <input type="file" accept=".xlsx,.xls,.csv" onchange="handleUpload(event,'budget')"/>
+      <span class="upload-check">✓ Loaded</span>
+      <div class="upload-filename" id="fn-budget"></div>
+    </div>
+    <!-- File 3 -->
+    <div class="upload-card" id="card-perf">
+      <div class="upload-icon">⭐</div>
+      <div class="upload-title">File 3 · Performance</div>
+      <div class="upload-hint">PDR ratings per employee<br/>(.xlsx / .xls)</div>
+      <input type="file" accept=".xlsx,.xls,.csv" onchange="handleUpload(event,'perf')"/>
+      <span class="upload-check">✓ Loaded</span>
+      <div class="upload-filename" id="fn-perf"></div>
+    </div>
+    <!-- File 4 -->
+    <div class="upload-card" id="card-leavers">
+      <div class="upload-icon">🚪</div>
+      <div class="upload-title">File 4 · Leavers</div>
+      <div class="upload-hint">Attrition & regretted losses<br/>(.xlsx / .xls)</div>
+      <input type="file" accept=".xlsx,.xls,.csv" onchange="handleUpload(event,'leavers')"/>
+      <span class="upload-check">✓ Loaded</span>
+      <div class="upload-filename" id="fn-leavers"></div>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:1rem;margin-bottom:2rem">
+    <button class="btn btn-primary" onclick="processAndSave()">Process & Save to Firebase</button>
+    <button class="btn btn-outline" onclick="clearAllData()">Clear Loaded Data</button>
+  </div>
+
+  <div id="uploadLog" style="font-size:.7rem;color:var(--muted);line-height:2;min-height:60px"></div>
+
+  <div class="divider"></div>
+
+  <div class="sec-header"><span class="sec-title">Saved Snapshots</span></div>
+  <div id="snapshotList">
+    <div class="empty-state"><div class="es-icon">◈</div><p>No saved data yet</p></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!-- STORE DETAIL MODAL (inline, not a separate page)                          -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+
+<script>
+/* ============================================================================
+   GLOBAL STATE
+============================================================================ */
+let G = {
+  firebase: false,
+  rawDemo:    null,  // parsed rows from File 1
+  rawBudget:  null,  // parsed rows from File 2
+  rawPerf:    null,  // parsed rows from File 3
+  rawLeavers: null,  // parsed rows from File 4
+  stores:     [],    // processed store objects
+  visits:     [],    // from Firestore
+  latestSnapshot: null,
+};
+
+const PERF_ORDER = ["Unsatisfactory Performance","Developing Performance","Successful Performance","High Performance","Exceptional Performance"];
+const PERF_SCORE = {"Unsatisfactory Performance":1,"Developing Performance":2,"Successful Performance":3,"High Performance":4,"Exceptional Performance":5};
+
+/* ============================================================================
+   NAVIGATION
+============================================================================ */
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('nav a').forEach(a=>a.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  const link = [...document.querySelectorAll('nav a')].find(a=>a.getAttribute('onclick')?.includes(id));
+  if(link) link.classList.add('active');
+
+  if(id==='visits') renderVisits();
+  if(id==='overview') renderStoreTable();
+  if(id==='stores') renderStoreDetail();
+}
+
+/* ============================================================================
+   FIREBASE INIT
+============================================================================ */
+window.addEventListener('firebase-ready',()=>{
+  G.firebase=true;
+  document.getElementById('fbDot').className='dot live';
+  document.getElementById('fbLabel').textContent='Firebase Connected';
+  loadVisits();
+  loadLatestSnapshot();
+});
+
+/* ============================================================================
+   TOAST
+============================================================================ */
+function toast(msg,dur=3000){
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),dur);
+}
+function loader(on){
+  document.getElementById('loaderBar').classList.toggle('show',on);
+}
+
+/* ============================================================================
+   FILE UPLOAD & PARSING
+============================================================================ */
+function handleUpload(e, fileKey){
+  const file = e.target.files[0];
+  if(!file) return;
+  document.getElementById('fn-'+fileKey).textContent = file.name;
+
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const data = new Uint8Array(ev.target.result);
+    const wb   = XLSX.read(data, {type:'array'});
+    const ws   = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, {defval:''});
+    G['raw'+fileKey.charAt(0).toUpperCase()+fileKey.slice(1)] = rows;
+    document.getElementById('card-'+fileKey).classList.add('uploaded');
+    log(`✓ ${fileKey}: ${rows.length} rows loaded`);
+    toast(`${file.name} loaded — ${rows.length} rows`);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function clearAllData(){
+  ['Demo','Budget','Perf','Leavers'].forEach(k=>{ G['raw'+k]=null; });
+  document.querySelectorAll('.upload-card').forEach(c=>c.classList.remove('uploaded'));
+  document.querySelectorAll('.upload-filename').forEach(f=>f.textContent='');
+  document.getElementById('uploadLog').innerHTML='';
+  toast('All loaded files cleared');
+}
+
+function log(msg){
+  const el=document.getElementById('uploadLog');
+  el.innerHTML += `<div>${msg}</div>`;
+}
+
+/* ============================================================================
+   DATA PROCESSING
+============================================================================ */
+function processAndSave(){
+  if(!G.rawDemo && !G.rawBudget && !G.rawPerf && !G.rawLeavers){
+    toast('Please upload at least one file first'); return;
+  }
+  loader(true);
+  log('── Processing data ──');
+
+  try{
+    G.stores = buildStores();
+    populateSelects();
+    renderStoreTable();
+    renderKPIs();
+    if(G.firebase) saveSnapshotToFirebase();
+    toast('Data processed successfully!');
+    log(`✓ ${G.stores.length} stores computed`);
+  }catch(err){
+    log('✗ Error: '+err.message);
+    toast('Processing error — check console');
+    console.error(err);
+  }finally{
+    loader(false);
+  }
+}
+
+/* ---- Build store objects ---- */
+function buildStores(){
+  const storeMap = {};
+
+  /* ── DEMOGRAPHICS ─────────────────────────────────────────────────── */
+  if(G.rawDemo){
+    G.rawDemo.forEach(row=>{
+      // Only front liners
+      const cat = (row['EmployeeCategory']||row['Employee Category']||'').toString().toLowerCase();
+      if(!cat.includes('front')) return;
+
+      const ccId   = (row['CostCenter']||row['CC']||'').toString().trim();
+      const ccName = (row['CC_Name']||row['Name']||ccId).toString().trim();
+      if(!ccId) return;
+
+      if(!storeMap[ccId]){
+        storeMap[ccId]={
+          ccId, ccName,
+          boat:(row['Boat']||'').toString().trim(),
+          brand:(row['Brand']||'').toString().trim(),
+          city:(row['City']||'').toString().trim(),
+          country:(row['Country']||'').toString().trim(),
+          employees:[],
+          nationals:0,
+          nationalities:{},
+          leavers:0,
+          regretted:0,
+          perfRatings:[],
+          lastYearRatings:[],
+          manpowerCost:0,
+          lastVisit:null,
+          healthScore:0,
+        };
+      }
+
+      const s = storeMap[ccId];
+      s.employees.push({
+        code:(row['EmployeeCode']||'').toString(),
+        name:(row['EmployeeName']||'').toString(),
+        title:(row['JobTitle']||'').toString(),
+        nationality:(row['PresentNationality']||'').toString().trim(),
+        country:(row['Country']||'').toString().trim(),
+        gender:(row['Gender']||'').toString(),
+      });
+
+      // UAE national check
+      const nat = (row['PresentNationality']||'').toString().toLowerCase().trim();
+      const ctry= (row['Country']||'').toString().toLowerCase().trim();
+      if(ctry==='uae' && nat==='united arab emirates') s.nationals++;
+
+      // nationality distribution
+      const natKey = row['PresentNationality']||'Unknown';
+      s.nationalities[natKey] = (s.nationalities[natKey]||0)+1;
+    });
+  }
+
+  /* ── BUDGET / MANPOWER COST ───────────────────────────────────────── */
+  if(G.rawBudget){
+    G.rawBudget.forEach(row=>{
+      const cat=(row['Employee Category']||row['EmployeeCategory']||'').toString().toLowerCase();
+      if(!cat.includes('front')) return;
+
+      const ccId=(row['CC']||row['CostCenter']||'').toString().trim();
+      if(!ccId) return;
+      if(!storeMap[ccId]){
+        const ccName=(row['Name']||row['CC_Name']||ccId).toString().trim();
+        storeMap[ccId]={
+          ccId,ccName,
+          boat:(row['Boat']||'').toString().trim(),
+          brand:(row['Brand']||'').toString().trim(),
+          city:'',
+          country:(row['Country']||'').toString().trim(),
+          employees:[],nationals:0,nationalities:{},
+          leavers:0,regretted:0,perfRatings:[],lastYearRatings:[],
+          manpowerCost:0,lastVisit:null,healthScore:0,
+        };
+      }
+      const cost = parseFloat((row['Total Manpower Cost USD']||row['TotalManpowerCostUSD']||0).toString().replace(/,/g,''))||0;
+      storeMap[ccId].manpowerCost += cost;
+    });
+  }
+
+  /* ── PERFORMANCE ──────────────────────────────────────────────────── */
+  if(G.rawPerf){
+    G.rawPerf.forEach(row=>{
+      const cat=(row['EmployeeCategory']||row['Employee Category']||'').toString().toLowerCase();
+      if(!cat.includes('front')) return;
+
+      const ccId=(row['CostCenter']||row['CC']||'').toString().trim();
+
+      // Try to match via boat+brand or cost center
+      // Performance file may not have CC, so we match by employee code
+      const empCode=(row['Code']||row['EmployeeCode']||'').toString().trim();
+      let storeRef=null;
+
+      if(ccId && storeMap[ccId]){
+        storeRef=storeMap[ccId];
+      } else if(empCode){
+        // find which store this employee belongs to
+        for(const s of Object.values(storeMap)){
+          if(s.employees.find(e=>e.code===empCode)){storeRef=s;break;}
+        }
+      }
+      if(!storeRef) return;
+
+      const ratingCurrent=(row['Validated (PP) Rating']||row['Post Validation Rating']||'').toString().trim();
+      const ratingLast=(row['Last_Year_Rating']||row['LastYearRating']||'').toString().trim();
+      if(ratingCurrent) storeRef.perfRatings.push(ratingCurrent);
+      if(ratingLast)    storeRef.lastYearRatings.push(ratingLast);
+    });
+  }
+
+  /* ── LEAVERS (from Jan 2026 onwards) ─────────────────────────────── */
+  if(G.rawLeavers){
+    G.rawLeavers.forEach(row=>{
+      // Check date
+      const rawDate=(row['Resignation Date']||row['Last Day in Service']||'').toString().trim();
+      if(!rawDate) return;
+      const d=new Date(rawDate);
+      if(isNaN(d)||d<new Date('2026-01-01')) return;
+
+      const ccId=(row['CC']||row['CostCenter']||'').toString().trim();
+      if(!ccId || !storeMap[ccId]) return;
+
+      storeMap[ccId].leavers++;
+      const reg=(row['Regretted Loss']||row['RegrettedLoss']||'').toString().toLowerCase();
+      if(reg==='yes') storeMap[ccId].regretted++;
+    });
+  }
+
+  /* ── COMPUTE HEALTH SCORE ─────────────────────────────────────────── */
+  Object.values(storeMap).forEach(s=>{
+    s.headcount = s.employees.length || 1;
+    // Average performance score (1–5)
+    const avgPerf = s.perfRatings.length
+      ? s.perfRatings.reduce((a,r)=>a+(PERF_SCORE[r]||3),0)/s.perfRatings.length
+      : 3;
+    s.avgPerfScore = Math.round(avgPerf*10)/10;
+
+    // Attrition rate (leavers/headcount)
+    const attrRate = s.leavers / s.headcount;
+    // Regretted rate
+    const regRate  = s.regretted / Math.max(s.leavers,1);
+    // Nat ratio
+    const natRatio = s.nationals / s.headcount;
+    // Performance weight
+    const perfWeight = (avgPerf-1)/4; // 0–1
+
+    // Health = 40% perf + 30% retention + 20% nationalization + 10% regretted inv
+    const health =
+      perfWeight                             * 40 +
+      Math.max(0,1-attrRate*2)              * 30 +
+      Math.min(natRatio*5,1)                * 20 +
+      (1-regRate)                           * 10;
+
+    s.healthScore = Math.round(Math.min(100,Math.max(0,health)));
+  });
+
+  return Object.values(storeMap).sort((a,b)=>b.healthScore-a.healthScore);
+}
+
+/* ============================================================================
+   POPULATE SELECTS
+============================================================================ */
+function populateSelects(){
+  const boats     = [...new Set(G.stores.map(s=>s.boat).filter(Boolean))].sort();
+  const brands    = [...new Set(G.stores.map(s=>s.brand).filter(Boolean))].sort();
+  const countries = [...new Set(G.stores.map(s=>s.country).filter(Boolean))].sort();
+  const storeOpts = G.stores.map(s=>`<option value="${esc(s.ccId)}">${esc(s.ccName||s.ccId)}</option>`).join('');
+
+  setOptions('filterBoat',    boats.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join(''), true);
+  setOptions('filterBrand',   brands.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join(''), true);
+  setOptions('filterCountry', countries.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join(''), true);
+  setOptions('storeSelect',   storeOpts, true);
+  setOptions('visitStore',    storeOpts, true);
+  setOptions('visitFilterStore', storeOpts, true);
+}
+
+function clearFilters(){
+  ['filterBoat','filterBrand','filterCountry','filterSearch'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.value='';
+  });
+  renderStoreTable();
+}
+function setOptions(id,html,withAll){
+  const el=document.getElementById(id);
+  if(!el) return;
+  el.innerHTML=(withAll?`<option value="">${el.options[0]?.text||'All'}</option>`:'')+html;
+}
+
+/* ============================================================================
+   RENDER: KPIs
+============================================================================ */
+function renderKPIs(){
+  const ss = G.stores;
+  if(!ss.length) return;
+  const totalHC   = ss.reduce((a,s)=>a+s.headcount,0);
+  const totalNat  = ss.reduce((a,s)=>a+s.nationals,0);
+  const totalReg  = ss.reduce((a,s)=>a+s.regretted,0);
+  const totalLv   = ss.reduce((a,s)=>a+s.leavers,0);
+  const totalCost = ss.reduce((a,s)=>a+s.manpowerCost,0);
+  const avgPerf   = ss.filter(s=>s.perfRatings.length).reduce((a,s)=>a+s.avgPerfScore,0)/Math.max(ss.filter(s=>s.perfRatings.length).length,1);
+  const attrRate  = totalHC ? (totalLv/totalHC*100).toFixed(1)+'%' : '—';
+
+  document.getElementById('kpi-stores').textContent   = ss.length;
+  document.getElementById('kpi-hc').textContent       = totalHC.toLocaleString();
+  document.getElementById('kpi-nat').textContent      = totalNat.toLocaleString();
+  document.getElementById('kpi-reg').textContent      = totalReg.toLocaleString();
+  document.getElementById('kpi-attrition').textContent= attrRate;
+  document.getElementById('kpi-cost').textContent     = totalCost>0?'$'+formatCost(totalCost):'—';
+  document.getElementById('kpi-perf').textContent     = avgPerf>0?avgPerf.toFixed(1)+'/5':'—';
+  document.getElementById('kpi-visits').textContent   = G.visits.length;
+}
+
+/* ============================================================================
+   RENDER: STORE TABLE
+============================================================================ */
+function renderStoreTable(){
+  const tbody = document.getElementById('storeTableBody');
+  if(!G.stores.length){
+    tbody.innerHTML=`<tr><td colspan="10"><div class="empty-state"><div class="es-icon">◈</div><p>Upload data to populate the store table</p></div></td></tr>`;
+    return;
+  }
+
+  const boat    = document.getElementById('filterBoat')?.value||'';
+  const brand   = document.getElementById('filterBrand')?.value||'';
+  const country = document.getElementById('filterCountry')?.value||'';
+  const search  = (document.getElementById('filterSearch')?.value||'').toLowerCase();
+
+  let filtered = G.stores;
+  if(boat)    filtered=filtered.filter(s=>s.boat===boat);
+  if(brand)   filtered=filtered.filter(s=>s.brand===brand);
+  if(country) filtered=filtered.filter(s=>s.country===country);
+  if(search)  filtered=filtered.filter(s=>
+    (s.ccName||s.ccId).toLowerCase().includes(search)||
+    s.boat.toLowerCase().includes(search)||
+    s.brand.toLowerCase().includes(search)||
+    (s.country||'').toLowerCase().includes(search)
+  );
+
+  tbody.innerHTML = filtered.map(s=>{
+    const hColor = s.healthScore>=70?'var(--green)':s.healthScore>=45?'var(--amber)':'var(--red)';
+    const lastV  = G.visits.filter(v=>v.storeId===s.ccId).sort((a,b)=>b.date.localeCompare(a.date))[0];
+    const lv     = lastV ? fmtDate(lastV.date) : '—';
+    const perfLabel = s.perfRatings.length
+      ? (s.avgPerfScore>=4?'High':'s.avgPerfScore'>=3?'Solid':'Review')
+      : '—';
+    const cost = s.manpowerCost>0?'$'+formatCost(s.manpowerCost):'—';
+    const ratingBadge = s.perfRatings.length
+      ? `<span class="card-badge ${s.avgPerfScore>=4?'badge-green':s.avgPerfScore>=3?'badge-blue':'badge-amber'}">${s.avgPerfScore}/5</span>`
+      : '—';
+
+    return `<tr onclick="openStoreDetail('${s.ccId}')" style="cursor:pointer">
+      <td><div class="tbl-name">${esc(s.ccName||s.ccId)}</div><div style="font-size:.62rem;color:var(--muted)">${esc(s.ccId)}</div></td>
+      <td>${esc(s.boat)}${s.brand?` · <em>${esc(s.brand)}</em>`:''}</td>
+      <td>${s.headcount}</td>
+      <td>${s.nationals}${s.headcount>0?` <span style="color:var(--muted);font-size:.65rem">(${Math.round(s.nationals/s.headcount*100)}%)</span>`:''}</td>
+      <td>${s.leavers}</td>
+      <td>${s.regretted?`<span class="card-badge badge-red">${s.regretted}</span>`:'—'}</td>
+      <td>${ratingBadge}</td>
+      <td style="font-size:.72rem">${cost}</td>
+      <td style="font-size:.68rem;color:var(--muted)">${lv}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:.5rem">
+          <div class="health-bar"><div class="health-bar-fill" style="width:${s.healthScore}%;background:${hColor}"></div></div>
+          <span style="font-family:var(--ff-display);font-size:1rem;color:${hColor}">${s.healthScore}</span>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+/* ============================================================================
+   RENDER: STORE DETAIL
+============================================================================ */
+function openStoreDetail(ccId){
+  document.getElementById('storeSelect').value=ccId;
+  showPage('stores');
+  renderStoreDetail();
+}
+
+function renderStoreDetail(){
+  const ccId=document.getElementById('storeSelect').value;
+  const cont=document.getElementById('storeDetail');
+  if(!ccId){
+    cont.innerHTML='<div class="empty-state"><div class="es-icon">◈</div><p>Select a store to view its health profile</p></div>';
+    return;
+  }
+  const s=G.stores.find(x=>x.ccId===ccId);
+  if(!s){cont.innerHTML='<div class="empty-state"><p>Store not found</p></div>';return;}
+
+  const hColor = s.healthScore>=70?'var(--green)':s.healthScore>=45?'var(--amber)':'var(--red)';
+  const storeVisits = G.visits.filter(v=>v.storeId===ccId).sort((a,b)=>b.date.localeCompare(a.date));
+
+  // Nationality breakdown
+  const natRows = Object.entries(s.nationalities)
+    .sort((a,b)=>b[1]-a[1]).slice(0,8)
+    .map(([nat,cnt])=>{
+      const pct=Math.round(cnt/s.headcount*100);
+      return `<div class="nat-row">
+        <span class="nat-name">${esc(nat)}</span>
+        <div class="nat-bar"><div class="nat-fill" style="width:${pct}%"></div></div>
+        <span class="nat-count">${cnt}</span>
+      </div>`;
+    }).join('');
+
+  // Performance distribution
+  const perfCounts={};
+  PERF_ORDER.forEach(p=>perfCounts[p]=0);
+  s.perfRatings.forEach(r=>{if(r in perfCounts) perfCounts[r]++;});
+  const perfRows = PERF_ORDER.slice().reverse().map(p=>{
+    const cnt=perfCounts[p]||0;
+    const cls=p==='Exceptional Performance'?'EP':p==='High Performance'?'HP':p==='Successful Performance'?'SP':p==='Developing Performance'?'DP':'UP';
+    return `<div class="perf-row">
+      <span class="perf-label">${p}</span>
+      <span class="perf-pill perf-${cls}">${cnt} emp.</span>
+    </div>`;
+  }).join('');
+
+  // Visit history
+  const visitRows = storeVisits.length ? storeVisits.map(v=>`
+    <div class="visit-item">
+      <div>
+        <div class="visit-store">${esc(s.ccName)}</div>
+        <div class="visit-meta">${esc(v.notes||'')}</div>
+      </div>
+      <div>
+        <div class="visit-date">${fmtDate(v.date)}</div>
+        <div class="visit-partner">${esc(v.ppName)}</div>
+      </div>
+    </div>`).join('') : '<div class="empty-state" style="padding:2rem"><p>No visits logged yet</p></div>';
+
+  cont.innerHTML=`
+    <div class="cards-row cols-4" style="margin-bottom:1.5rem">
+      <div class="card" style="grid-column:span 1">
+        <div class="ring-wrap" style="padding:.5rem 0">
+          <svg width="100" height="100" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="42" fill="none" stroke="var(--border)" stroke-width="8"/>
+            <circle cx="50" cy="50" r="42" fill="none" stroke="${hColor}" stroke-width="8"
+              stroke-dasharray="${2*Math.PI*42}" stroke-dashoffset="${2*Math.PI*42*(1-s.healthScore/100)}"
+              stroke-linecap="round" transform="rotate(-90 50 50)" style="transition:stroke-dashoffset .8s ease"/>
+            <text x="50" y="56" text-anchor="middle" font-family="Cormorant Garamond" font-size="22" fill="${hColor}">${s.healthScore}</text>
+          </svg>
+          <span class="ring-label">Health Score</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-label">Headcount</div>
+        <div class="card-value">${s.headcount}</div>
+        <div class="card-sub">Front-line employees</div>
+      </div>
+      <div class="card">
+        <div class="card-label">UAE Nationals</div>
+        <div class="card-value">${s.nationals}</div>
+        <div class="card-sub">${s.headcount>0?Math.round(s.nationals/s.headcount*100):0}% of store</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Manpower Cost</div>
+        <div class="card-value small">${s.manpowerCost>0?'$'+formatCost(s.manpowerCost):'—'}</div>
+        <div class="card-sub">USD · latest month</div>
+      </div>
+    </div>
+
+    <div class="cards-row cols-4" style="margin-bottom:2rem">
+      <div class="card">
+        <div class="card-label">Leavers (2026)</div>
+        <div class="card-value">${s.leavers}</div>
+        <div class="card-sub">Since Jan 1st 2026</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Regretted Losses</div>
+        <div class="card-value" style="color:${s.regretted>0?'var(--red)':'var(--ink)'}">${s.regretted}</div>
+        <div class="card-sub">${s.leavers>0?Math.round(s.regretted/s.leavers*100):0}% of leavers</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Avg Performance</div>
+        <div class="card-value">${s.avgPerfScore||'—'}<span style="font-size:1rem;color:var(--muted)">/5</span></div>
+        <div class="card-sub">${s.perfRatings.length} rated employees</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Store Visits</div>
+        <div class="card-value">${storeVisits.length}</div>
+        <div class="card-sub">${storeVisits[0]?'Last: '+fmtDate(storeVisits[0].date):'No visits logged'}</div>
+      </div>
+    </div>
+
+    <div class="cards-row cols-2">
+      <div class="card">
+        <div class="sec-header"><span class="sec-title">Nationality Breakdown</span></div>
+        ${natRows||'<p style="color:var(--muted);font-size:.72rem">No data</p>'}
+      </div>
+      <div class="card">
+        <div class="sec-header"><span class="sec-title">Performance Distribution</span></div>
+        ${perfRows||'<p style="color:var(--muted);font-size:.72rem">No ratings data</p>'}
+      </div>
+    </div>
+
+    <div style="margin-top:1.5rem">
+      <div class="sec-header"><span class="sec-title">Visit History</span>
+        <button class="btn btn-outline" style="font-size:.6rem" onclick="showPage('visits')">+ Log Visit</button>
+      </div>
+      <div class="visit-list">${visitRows}</div>
+    </div>
+  `;
+}
+
+/* ============================================================================
+   VISITS — LOG & RENDER
+============================================================================ */
+async function logVisit(){
+  const storeId = document.getElementById('visitStore').value;
+  const date    = document.getElementById('visitDate').value;
+  const ppName  = document.getElementById('visitPP').value.trim();
+
+  if(!storeId||!date||!ppName){toast('Please fill in all visit fields');return;}
+
+  const store = G.stores.find(s=>s.ccId===storeId);
+  const storeName = store ? (store.ccName||store.ccId) : storeId;
+
+  const visit = {storeId, storeName, date, ppName, notes:'', createdAt: new Date().toISOString()};
+
+  if(G.firebase){
+    try{
+      const {collection,addDoc}=window._fbModules;
+      await addDoc(collection(window._db,'visits'),visit);
+      toast('Visit logged to Firebase ✓');
+    }catch(e){
+      toast('Firebase error: '+e.message);
+      console.error(e);
+      return;
+    }
+  }
+
+  G.visits.unshift(visit);
+  renderVisits();
+  renderKPIs();
+  document.getElementById('visitDate').value='';
+  document.getElementById('visitPP').value='';
+}
+
+async function loadVisits(){
+  if(!G.firebase) return;
+  try{
+    const {collection,getDocs,orderBy,query}=window._fbModules;
+    const q=query(collection(window._db,'visits'),orderBy('date','desc'));
+    const snap=await getDocs(q);
+    G.visits=snap.docs.map(d=>({id:d.id,...d.data()}));
+    renderVisits();
+    renderKPIs();
+
+    // Populate PP filter
+    const pps=[...new Set(G.visits.map(v=>v.ppName).filter(Boolean))];
+    const ppEl=document.getElementById('visitFilterPP');
+    if(ppEl) ppEl.innerHTML=`<option value="">All People Partners</option>`+pps.map(p=>`<option>${esc(p)}</option>`).join('');
+  }catch(e){
+    console.warn('Could not load visits:',e.message);
+  }
+}
+
+function renderVisits(){
+  const cont=document.getElementById('visitList');
+  if(!cont) return;
+  const storeF=document.getElementById('visitFilterStore')?.value||'';
+  const ppF   =document.getElementById('visitFilterPP')?.value||'';
+
+  let list=G.visits;
+  if(storeF) list=list.filter(v=>v.storeId===storeF);
+  if(ppF)    list=list.filter(v=>v.ppName===ppF);
+
+  if(!list.length){
+    cont.innerHTML='<div class="empty-state"><div class="es-icon">◈</div><p>No visits logged yet</p></div>';
+    return;
+  }
+
+  cont.innerHTML=`
+    <div class="visit-list-header">
+      <span style="font-size:.65rem;letter-spacing:.15em;text-transform:uppercase;color:var(--muted)">${list.length} visits</span>
+    </div>
+    ${list.map(v=>`
+      <div class="visit-item">
+        <div>
+          <div class="visit-store">${esc(v.storeName||v.storeId)}</div>
+          <div class="visit-meta">${v.notes?esc(v.notes):'&nbsp;'}</div>
+        </div>
+        <div>
+          <div class="visit-date">${fmtDate(v.date)}</div>
+          <div class="visit-partner">${esc(v.ppName)}</div>
+        </div>
+      </div>`).join('')}
+  `;
+}
+
+/* ============================================================================
+   FIREBASE — SAVE & LOAD SNAPSHOT
+============================================================================ */
+async function saveSnapshotToFirebase(){
+  if(!G.firebase||!G.stores.length) return;
+  try{
+    const {collection,addDoc}=window._fbModules;
+    const snapshot={
+      createdAt: new Date().toISOString(),
+      storeCount: G.stores.length,
+      stores: G.stores.map(s=>({
+        ccId:s.ccId,
+        ccName:s.ccName,
+        boat:s.boat,
+        brand:s.brand,
+        city:s.city,
+        headcount:s.headcount,
+        nationals:s.nationals,
+        leavers:s.leavers,
+        regretted:s.regretted,
+        manpowerCost:s.manpowerCost,
+        avgPerfScore:s.avgPerfScore,
+        healthScore:s.healthScore,
+      }))
+    };
+    await addDoc(collection(window._db,'snapshots'),snapshot);
+    log('✓ Snapshot saved to Firebase');
+    loadLatestSnapshot();
+  }catch(e){
+    log('✗ Firebase save error: '+e.message);
+  }
+}
+
+async function loadLatestSnapshot(){
+  if(!G.firebase) return;
+  const cont=document.getElementById('snapshotList');
+  if(!cont) return;
+  try{
+    const {collection,getDocs,orderBy,query}=window._fbModules;
+    const q=query(collection(window._db,'snapshots'),orderBy('createdAt','desc'));
+    const snap=await getDocs(q);
+    if(snap.empty){
+      cont.innerHTML='<div class="empty-state"><div class="es-icon">◈</div><p>No saved snapshots yet</p></div>';
+      return;
+    }
+    cont.innerHTML=`
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>Saved At</th><th>Stores</th><th>Load</th>
+        </tr></thead><tbody>
+          ${snap.docs.map(d=>{
+            const data=d.data();
+            return `<tr>
+              <td>${fmtDate(data.createdAt?.substring(0,10)||'')}</td>
+              <td>${data.storeCount}</td>
+              <td><button class="btn btn-outline" onclick="loadSnapshot(${JSON.stringify(data.stores)})">Load</button></td>
+            </tr>`;
+          }).join('')}
+        </tbody></table>
+      </div>`;
+  }catch(e){
+    cont.innerHTML=`<p style="color:var(--muted);font-size:.72rem">Could not load snapshots: ${e.message}</p>`;
+  }
+}
+
+function loadSnapshot(stores){
+  G.stores=stores;
+  populateSelects();
+  renderKPIs();
+  renderStoreTable();
+  toast(`Snapshot loaded — ${stores.length} stores`);
+}
+
+/* ============================================================================
+   HELPERS
+============================================================================ */
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') }
+function fmtDate(d){
+  if(!d) return '—';
+  try{
+    return new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+  }catch(e){return d;}
+}
+function formatCost(n){
+  if(n>=1e6) return (n/1e6).toFixed(1)+'M';
+  if(n>=1e3) return (n/1e3).toFixed(0)+'K';
+  return n.toFixed(0);
+}
+
+/* ============================================================================
+   INIT
+============================================================================ */
+window.addEventListener('firebase-ready',()=>{
+  // set today's date in the visit form
+  document.getElementById('visitDate').value = new Date().toISOString().substring(0,10);
+});
+</script>
+</body>
+</html>
